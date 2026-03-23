@@ -5,6 +5,8 @@ import json
 import subprocess
 from typing import Any, Optional
 
+from langchain_core._security._ssrf_protection import validate_safe_url
+
 
 def _get_plasmate_bin() -> str:
     """Find the plasmate binary."""
@@ -30,15 +32,18 @@ def fetch_som(url: str, plasmate_bin: Optional[str] = None) -> dict[str, Any]:
     Returns:
         Parsed SOM dictionary.
     """
+    validated_url = validate_safe_url(url, allow_private=False, allow_http=True)
     bin_path = plasmate_bin or _get_plasmate_bin()
     result = subprocess.run(
-        [bin_path, "fetch", url],
+        [bin_path, "fetch", validated_url],
         capture_output=True,
         text=True,
         timeout=30,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"plasmate fetch failed for {url}: {result.stderr.strip()}")
+        raise RuntimeError(
+            f"plasmate fetch failed for {validated_url}: {result.stderr.strip()}"
+        )
     return json.loads(result.stdout)
 
 
@@ -46,18 +51,19 @@ async def fetch_som_async(
     url: str, plasmate_bin: Optional[str] = None
 ) -> dict[str, Any]:
     """Async version of fetch_som."""
+    validated_url = validate_safe_url(url, allow_private=False, allow_http=True)
     bin_path = plasmate_bin or _get_plasmate_bin()
     proc = await asyncio.create_subprocess_exec(
         bin_path,
         "fetch",
-        url,
+        validated_url,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(
-            f"plasmate fetch failed for {url}: {stderr.decode().strip()}"
+            f"plasmate fetch failed for {validated_url}: {stderr.decode().strip()}"
         )
     return json.loads(stdout.decode())
 
